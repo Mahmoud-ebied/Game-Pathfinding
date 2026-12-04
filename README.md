@@ -31,7 +31,7 @@ The player has a start cell and a destination cell on a grid. Walls act as obsta
 5. Use **Random maze**, **Clear walls**, or **Reset board** to try another layout.
 
 No installation or external libraries are required.
-
+[Play Game Pathfinding](https://mahmoud-ebied.github.io/Game-Pathfinding/)
 ## Algorithm: Dijkstra’s Shortest Path
 
 1. Set the start cell's distance to zero and all other cells to infinity.
