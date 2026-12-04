@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Pathfinding Visualizer</title>
+<style>
+:root{--ink:#1d2b3a;--muted:#68788b;--line:#dce5ed;--teal:#167f89;--green:#16845b;--blue:#3978c8;--red:#d65a5a}
+*{box-sizing:border-box}body{margin:0;background:#f2f6fa;color:var(--ink);font-family:Arial,sans-serif}
+.wrap{max-width:1000px;width:94%;margin:auto;padding:28px 0 40px}header{text-align:center;margin-bottom:20px}
+.tag{display:inline-block;padding:7px 12px;border-radius:20px;background:#e3f2f3;color:#116b74;font-size:12px;font-weight:bold;letter-spacing:.4px}
+h1{font-size:clamp(27px,5vw,40px);margin:12px 0 7px}header p{color:var(--muted);line-height:1.5;margin:0 auto;max-width:680px}
+.card{background:white;border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 8px 22px #24384b0d}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+button{border:0;border-radius:9px;padding:10px 14px;font-weight:bold;cursor:pointer;font-size:13px}
+.primary{background:var(--teal);color:white}.light{background:#e6f2f3;color:#126b73}.plain{background:#edf1f5;color:#45566b}button:hover{filter:brightness(.96)}
+select{padding:9px;border:1px solid var(--line);border-radius:9px;background:white;color:var(--ink)}
+.info{margin-left:auto;color:var(--muted);font-size:13px}
+.instructions{font-size:13px;color:var(--muted);line-height:1.5;margin:0 0 13px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 13px;font-size:12px;color:var(--muted)}
+.key{display:inline-flex;align-items:center;gap:6px}.swatch{width:13px;height:13px;border-radius:3px;display:inline-block;border:1px solid #d3dce5}
+.grid{display:grid;grid-template-columns:repeat(15,1fr);gap:3px;max-width:720px;margin:auto;touch-action:manipulation}
+.cell{aspect-ratio:1;border:1px solid #dce5ed;border-radius:3px;background:#fff;cursor:pointer;min-width:0}
+.cell.wall{background:#35465a;border-color:#35465a}.cell.visited{background:#b8d9f5;border-color:#a4c9eb}.cell.path{background:#f6d36d;border-color:#e7bd4c}
+.cell.start{background:#48a878;border-color:#369465}.cell.end{background:#df6666;border-color:#c94e4e}
+.status{margin-top:14px;padding:12px;border-radius:10px;background:#f5f8fb;color:var(--muted);font-size:13px;line-height:1.5;min-height:43px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:13px}.stat{padding:11px;background:#f7fafc;border:1px solid var(--line);border-radius:10px}.stat span{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}.stat strong{font-size:20px}
+footer{text-align:center;color:var(--muted);font-size:12px;margin-top:18px}
+@media(max-width:560px){.wrap{padding-top:18px}.card{padding:11px}.grid{gap:2px}.cell{border-radius:2px}.info{width:100%;margin:3px 0 0}.toolbar button{flex:1}.stats{grid-template-columns:1fr 1fr 1fr}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header>
+<span class="tag">INTERACTIVE ALGORITHM GAME</span>
+<h1>Game Pathfinding Visualizer</h1>
+<p>Build a maze, place obstacles, and watch Dijkstra’s algorithm find the shortest path from start to finish.</p>
+</header>
+<section class="card">
+<div class="toolbar">
+<button class="primary" id="solve">Find shortest path</button>
+<button class="light" id="random">Random maze</button>
+<button class="plain" id="clear">Clear walls</button>
+<button class="plain" id="reset">Reset board</button>
+<label for="speed" style="font-size:13px;font-weight:bold">Speed</label>
+<select id="speed"><option value="35">Fast</option><option value="100" selected>Normal</option><option value="220">Slow</option></select>
+<div class="info" id="mode">Click cells to add/remove walls</div>
+</div>
+<p class="instructions">Click or drag across the grid to draw walls. The green cell is the start and the red cell is the finish. Press “Find shortest path” to run Dijkstra’s algorithm.</p>
+<div class="legend">
+<span class="key"><i class="swatch" style="background:#48a878"></i>Start</span>
+<span class="key"><i class="swatch" style="background:#df6666"></i>Finish</span>
+<span class="key"><i class="swatch" style="background:#35465a"></i>Wall</span>
+<span class="key"><i class="swatch" style="background:#b8d9f5"></i>Visited</span>
+<span class="key"><i class="swatch" style="background:#f6d36d"></i>Shortest path</span>
+</div>
+<div class="grid" id="grid" aria-label="Pathfinding grid"></div>
+<div class="status" id="status" role="status">Ready! Add some walls, then find the shortest path.</div>
+<div class="stats">
+<div class="stat"><span>Visited cells</span><strong id="visited">0</strong></div>
+<div class="stat"><span>Path length</span><strong id="length">—</strong></div>
+<div class="stat"><span>Algorithm</span><strong style="font-size:15px">Dijkstra</strong></div>
+</div>
+</section>
+<footer>Game Pathfinding Visualizer · HTML, CSS and JavaScript · Dijkstra’s Algorithm</footer>
+</main>
+<script>
+const ROWS=15,COLS=15,START=COLS+1,END=ROWS*COLS-COLS-2;
+const gridEl=document.getElementById('grid');
+const statusEl=document.getElementById('status');
+let walls=new Set(), visited=new Set(), path=new Set(), busy=false, drawing=false;
+function neighbors(id){
+ const r=Math.floor(id/COLS),c=id%COLS,out=[];
+ if(r>0)out.push(id-COLS);if(r<ROWS-1)out.push(id+COLS);
+ if(c>0)out.push(id-1);if(c<COLS-1)out.push(id+1);
+ return out;
+}
+function render(){
+ gridEl.innerHTML='';
+ for(let i=0;i<ROWS*COLS;i++){
+  const cell=document.createElement('button');
+  cell.type='button';cell.className='cell';
+  if(walls.has(i))cell.classList.add('wall');
+  if(visited.has(i))cell.classList.add('visited');
+  if(path.has(i))cell.classList.add('path');
+  if(i===START)cell.className='cell start';
+  if(i===END)cell.className='cell end';
+  cell.setAttribute('aria-label',i===START?'Start':i===END?'Finish':walls.has(i)?'Wall':'Empty cell');
+  cell.addEventListener('pointerdown',e=>{e.preventDefault();if(busy||i===START||i===END)return;drawing=true;toggleWall(i);});
+  cell.addEventListener('pointerenter',()=>{if(drawing&&!busy&&i!==START&&i!==END)toggleWall(i);});
+  gridEl.appendChild(cell);
+ }
+}
+function toggleWall(i){if(walls.has(i))walls.delete(i);else walls.add(i);visited.clear();path.clear();render();updateStats();}
+document.addEventListener('pointerup',()=>drawing=false);
+function updateStats(){document.getElementById('visited').textContent=visited.size;document.getElementById('length').textContent=path.size?path.size-1:'—';}
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function solve(){
+ if(busy)return;busy=true;visited.clear();path.clear();render();updateStats();
+ statusEl.textContent='Dijkstra is exploring the grid...';
+ const dist=Array(ROWS*COLS).fill(Infinity),prev=Array(ROWS*COLS).fill(-1),done=new Set();
+ dist[START]=0;let found=false,order=[];
+ while(true){
+  let u=-1,best=Infinity;
+  for(let i=0;i<dist.length;i++)if(!done.has(i)&&dist[i]<best){best=dist[i];u=i;}
+  if(u===-1)break;
+  done.add(u);order.push(u);
+  if(u===END){found=true;break;}
+  for(const v of neighbors(u)){
+   if(walls.has(v)||done.has(v))continue;
+   if(dist[u]+1<dist[v]){dist[v]=dist[u]+1;prev[v]=u;}
+  }
+ }
+ for(let i=0;i<order.length;i++){
+  const id=order[i];if(id!==START&&id!==END)visited.add(id);
+  if(i%3===0){render();updateStats();await wait(Number(document.getElementById('speed').value));}
+ }
+ if(found){
+  let cur=END;while(cur!==START&&cur!==-1){path.add(cur);cur=prev[cur];}
+  path.add(START);render();statusEl.textContent=`Path found! The shortest route is ${dist[END]} steps long.`;
+ }else{render();statusEl.textContent='No path found. Remove some walls and try again.';}
+ updateStats();busy=false;
+}
+document.getElementById('solve').addEventListener('click',solve);
+document.getElementById('clear').addEventListener('click',()=>{if(busy)return;walls.clear();visited.clear();path.clear();render();updateStats();statusEl.textContent='Walls cleared. Ready for a new route.';});
+document.getElementById('reset').addEventListener('click',()=>{if(busy)return;walls.clear();visited.clear();path.clear();render();updateStats();statusEl.textContent='Board reset. Start and finish are back in their original positions.';});
+document.getElementById('random').addEventListener('click',()=>{if(busy)return;walls.clear();visited.clear();path.clear();for(let i=0;i<ROWS*COLS;i++)if(i!==START&&i!==END&&Math.random()<.24)walls.add(i);render();updateStats();statusEl.textContent='Random maze generated. Find the shortest path!';});
+render();
+</script>
+</body>
+</html>
